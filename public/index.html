@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>Brain Lockdown 3D</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="bg"></canvas>
+  <div id="conn" class="conn hidden">⚠ Connection lost. Reconnecting…</div>
+  <div id="toasts"></div>
+
+  <!-- ============ JOIN ============ -->
+  <section id="screen-join" class="screen active">
+    <div class="glass join-card">
+      <div class="logo">🧠</div>
+      <h1 class="title">WELCOME TO<br /><span>BRAIN LOCKDOWN 3D</span></h1>
+      <p class="tagline">Think Fast. Solve Together. Escape First.</p>
+      <form id="join-form" autocomplete="off">
+        <label>Your Name
+          <input id="name" maxlength="16" placeholder="Enter your name" required />
+        </label>
+        <label id="code-row">Room Code
+          <input id="code" maxlength="6" placeholder="e.g. K7QX2M" />
+        </label>
+        <label id="pw-row" hidden>Host Password
+          <input id="password" type="password" placeholder="Enter host password" />
+        </label>
+        <button id="join-btn" class="btn primary big" type="submit">JOIN LOBBY</button>
+        <p id="join-error" class="error"></p>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============ PLAYER LOBBY ============ -->
+  <section id="screen-lobby" class="screen">
+    <header class="topbar glass">
+      <div class="brand">🧠 BRAIN LOCKDOWN 3D</div>
+      <div class="pills">
+        <div class="pill">Code: <b id="l-code">——</b></div>
+        <div class="pill"><b id="l-count">0</b>/20 Players</div>
+      </div>
+    </header>
+    <main class="lobby-main">
+      <div class="glass banner">
+        <div class="spinner"></div>
+        <div class="banner-text">
+          <h2 id="l-status">Waiting for Syahirah to start the game...</h2>
+          <p>You are on <b id="l-myteam">—</b> · Round length: <b id="l-duration">10</b> min</p>
+        </div>
+        <button id="ready-btn" class="btn">I'M READY</button>
+      </div>
+      <div id="l-teams" class="teams"></div>
+    </main>
+  </section>
+
+  <!-- ============ HOST CONTROL CENTER ============ -->
+  <section id="screen-host" class="screen">
+    <header class="topbar glass">
+      <div class="brand">🧠 HOST CONTROL CENTER</div>
+      <div class="pills">
+        <div class="pill gold">👑 Syahirah</div>
+        <div class="pill"><b id="h-count">0</b>/20 Players</div>
+        <div class="pill" id="h-phase">LOBBY</div>
+      </div>
+    </header>
+    <main class="host-main">
+      <aside class="glass host-panel">
+        <div class="code-box">
+          <span>LOBBY CODE</span>
+          <div id="h-code" class="big-code">——————</div>
+          <button id="copy-link" class="btn small">📋 Copy Invite Link</button>
+        </div>
+        <div class="timer-box">
+          <span>TIMER</span>
+          <div id="h-timer" class="big-timer">10:00</div>
+        </div>
+        <label class="field">Round Duration
+          <select id="h-duration">
+            <option value="3">3 minutes</option>
+            <option value="5">5 minutes</option>
+            <option value="10" selected>10 minutes</option>
+            <option value="15">15 minutes</option>
+          </select>
+        </label>
+        <div class="controls">
+          <button id="btn-start" class="btn primary big">▶ START GAME</button>
+          <div class="row">
+            <button id="btn-pause" class="btn">⏸ Pause</button>
+            <button id="btn-resume" class="btn">⏯ Resume</button>
+          </div>
+          <div class="row">
+            <button id="btn-end" class="btn danger">⏹ End</button>
+            <button id="btn-reset" class="btn">🔄 Reset</button>
+          </div>
+        </div>
+        <ul id="h-warnings" class="warnings"></ul>
+      </aside>
+      <section class="host-teams">
+        <h3 class="section-title">TEAMS <small>(move players before the game starts)</small></h3>
+        <div id="h-teams" class="teams"></div>
+      </section>
+    </main>
+  </section>
+
+  <!-- ============ GAME (3D room arrives in Phase 2) ============ -->
+  <section id="screen-game" class="screen">
+    <header class="topbar glass">
+      <div class="brand" id="g-team">TEAM</div>
+      <div class="big-timer hud-timer" id="g-timer">10:00</div>
+      <div class="pill" id="g-room">ROOM</div>
+    </header>
+    <main class="game-main">
+      <div class="glass briefing">
+        <h2>🔒 ROOM BRIEFING</h2>
+        <p id="g-desc">Your team is locked in. Work together to escape before time runs out!</p>
+        <h3>Your Team</h3>
+        <ul id="g-mates" class="mates"></ul>
+        <p class="muted">The 3D room loads here in Phase 2.</p>
+      </div>
+    </main>
+  </section>
+
+  <!-- ============ OVERLAYS ============ -->
+  <div id="ov-countdown" class="overlay hidden">
+    <p>GET READY!</p>
+    <div id="cd-num" class="cd-num">10</div>
+  </div>
+  <div id="ov-pause" class="overlay hidden">
+    <div class="glass ov-card"><h2>⏸ GAME PAUSED</h2><p>Syahirah has paused the game. Please wait…</p></div>
+  </div>
+  <div id="ov-ended" class="overlay hidden">
+    <div class="glass ov-card">
+      <h2>🏁 ROUND OVER</h2>
+      <p id="ended-msg">The round has ended.</p>
+      <p class="muted">Waiting for Syahirah to start another round…</p>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="multiplayer.js"></script>
+  <script type="module" src="game.js"></script>
+</body>
+</html>
