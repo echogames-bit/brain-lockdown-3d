@@ -24,7 +24,7 @@ const TEAMS = [
   { id: 1, name: 'Bravo',   room: 'Mystery Library', color: '#E0A458' },
   { id: 2, name: 'Charlie', room: 'Laser Vault',     color: '#FF3B6B' },
   { id: 3, name: 'Delta',   room: 'Space Station',   color: '#8B5CF6' },
-  { id: 4, name: 'Echo',    room: 'Temple of Logic', color: '#FFD700' },
+  { id: 4, name: 'Golf',    room: 'Temple of Logic', color: '#FFD700' },
 ];
 
 if (!HOST_PASSWORD) {
