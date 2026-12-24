@@ -12,6 +12,7 @@ const ROOM = { minX: -7.3, maxX: 7.3, minZ: -13.3, maxZ: 13.3, doorHalf: 1.1, wa
 const CLUE_POS = [[6, -12], [-6.4, -1.8], [5.8, -7.8], [-2.5, -12.4]];
 const TERMINALS = [[-4.5, 3.5], [-5.2, -5], [5.2, -4], [0, -8.5], [3.2, -12.2]];
 const TERMINAL_NAMES = ['NUMBER LOCK', 'MEMORY WALL', 'LOGIC TERMINAL', 'SECRET CODE', 'EXIT CONSOLE'];
+const KEY_SPOTS = [[-6.8, -13], [6.8, -5.8], [-3.2, -2.8], [2.2, -6], [-6.8, 9], [6.6, 3.5], [-2.4, 12.9]];
 const SPEED = 4.5;
 const INTERACT_DIST = 2.2;
 const CLUE_DIST = 2.6;
@@ -391,6 +392,36 @@ function buildRoom(id) {
   });
 
   // Lights
+    // Key crates
+  R.crates = [];
+  KEY_SPOTS.forEach(([x, z], i) => {
+    const cg = new THREE.Group();
+    cg.position.set(x, 0, z);
+    const crateM = stdMat(th.wall, { roughness: 0.6, metalness: 0.3 });
+    const bandM = glowMat(th.accent, 0.6);
+    cg.add(mesh(boxGeo(0.9, 0.6, 0.7), crateM, 0, 0.3, 0));
+    cg.add(mesh(boxGeo(0.92, 0.06, 0.72), bandM, 0, 0.45, 0, false));
+    const lid = new THREE.Group();
+    lid.position.set(0, 0.6, -0.35);
+    lid.add(mesh(boxGeo(0.94, 0.1, 0.74), crateM, 0, 0.05, 0.35));
+    cg.add(lid);
+    const lbl = makeLabel(`🗝 CRATE ${i + 1}`, '#FFD700', 1.6);
+    lbl.position.y = 1.4;
+    lbl.visible = false;
+    cg.add(lbl);
+    g.add(cg);
+    R.crates.push({ bandM, lid, lbl });
+  });
+  const keyM = glowMat(0xffd700, 2, { metalness: 1, roughness: 0.2 });
+  R.key = new THREE.Group();
+  const kRing = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.045, 10, 24), keyM);
+  kRing.position.y = 0.25;
+  R.key.add(kRing, mesh(boxGeo(0.06, 0.45, 0.06), keyM, 0, -0.05, 0, false),
+    mesh(boxGeo(0.14, 0.06, 0.06), keyM, 0.07, -0.22, 0, false));
+  R.key.visible = false;
+  g.add(R.key);
+
+  // Lights
   g.add(new THREE.AmbientLight(th.light, 0.55));
   g.add(new THREE.HemisphereLight(th.light, th.floor, 0.6));
   const sun = new THREE.DirectionalLight(0xffffff, 1.4);
@@ -421,9 +452,29 @@ function buildRoom(id) {
 
   return R;
 }
-
-function updateRoomVisuals(R, stage, escaped, found, dt, t) {
+const th_accent = (R) => R.theme.accent;
+function updateRoomVisuals(R, stage, escaped, found, dt, t, searched = [], keySpot = null) {
   if (!R) return;
+  if (R.crates) {
+    R.crates.forEach((C, i) => {
+      const done = searched.includes(i);
+      const active = stage >= 5 && !escaped && !done;
+      const col = done ? 0x555a70 : active ? 0xffd700 : th_accent(R);
+      C.bandM.color.setHex(col);
+      C.bandM.emissive.setHex(col);
+      C.bandM.emissiveIntensity = active ? 1.8 + Math.sin(t * 5 + i) * 0.9 : done ? 0.2 : 0.6;
+      const open = done || keySpot === i;
+      C.lid.rotation.x += ((open ? -1.9 : 0) - C.lid.rotation.x) * Math.min(1, dt * 4);
+      C.lbl.visible = active;
+    });
+    const showKey = keySpot !== null && keySpot !== undefined && keySpot >= 0;
+    R.key.visible = showKey;
+    if (showKey) {
+      const [kx, kz] = KEY_SPOTS[keySpot];
+      R.key.position.set(kx, 1.3 + Math.sin(t * 2) * 0.12, kz);
+      R.key.rotation.y += dt * 2;
+    }
+  }
   const th = R.theme;
   const doorY = stage >= 1 ? 4.75 : 1.55;
   R.door.position.y += (doorY - R.door.position.y) * Math.min(1, dt * 2.5);
@@ -743,6 +794,16 @@ function start() {
         }
       });
     }
+        if (stage >= 5 && !escaped) {
+      const searchedNow = (BL.team && BL.team.searched) || [];
+      KEY_SPOTS.forEach(([x, z], i) => {
+        const d = Math.hypot(me.x - x, me.z - z);
+        if (d < CLUE_DIST && d < bd) {
+          bd = d;
+          best = { kind: 'crate', i, text: `${keyHint()} · Search Crate ${i + 1}${searchedNow.includes(i) ? ' (empty)' : ''}` };
+        }
+      });
+    }
     return best;
   }
 
@@ -818,7 +879,8 @@ function start() {
 
     animateAvatars(dt, BL.me.id);
     if (me.init) placeCamera(me.x, 1.4, me.z, true);
-    updateRoomVisuals(roomCache[teamId], stage, escaped, tv ? tv.clues.map((c) => c.i) : [], dt, t);
+        updateRoomVisuals(roomCache[teamId], stage, escaped, tv ? tv.clues.map((c) => c.i) : [], dt, t,
+      tv ? (tv.searched || []) : [], tv ? tv.keySpot : null);
 
     currentTarget = playing && !BL.uiBlocking && me.init ? nearest(stage, escaped) : null;
     if (typeof BL.setPrompt === 'function') BL.setPrompt(currentTarget ? currentTarget.text : null);
@@ -850,7 +912,8 @@ function start() {
     const ts = s.teams[id];
     const d = BL.hostDetail && BL.hostDetail[id];
     const found = d && d.clues ? d.clues.map((c) => c.i) : [];
-    updateRoomVisuals(roomCache[id], ts ? ts.stage : 0, ts ? ts.escaped : false, found, dt, t);
+       updateRoomVisuals(roomCache[id], ts ? ts.stage : 0, ts ? ts.escaped : false, found, dt, t,
+      d && d.searched ? d.searched : [], d ? d.keySpot : null);
   }
 
   // ----- Trophy scene -----
