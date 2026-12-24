@@ -21,9 +21,9 @@ const COUNTDOWN_MS = 10_000;
 const DURATIONS = [3, 5, 10, 15]; // minutes
 const TEAMS = [
   { id: 0, name: 'Alpha',   room: 'Cyber Lab',       color: '#00D4FF' },
-  { id: 1, name: 'Bravo',   room: 'Mystery Library', color: '#E0A458' },
-  { id: 2, name: 'Charlie', room: 'Laser Vault',     color: '#FF3B6B' },
-  { id: 3, name: 'Delta',   room: 'Space Station',   color: '#8B5CF6' },
+  { id: 1, name: 'Charlie',   room: 'Mystery Library', color: '#E0A458' },
+  { id: 2, name: 'Delta', room: 'Laser Vault',     color: '#FF3B6B' },
+  { id: 3, name: 'Foxtrot',   room: 'Space Station',   color: '#8B5CF6' },
   { id: 4, name: 'Golf',    room: 'Temple of Logic', color: '#FFD700' },
 ];
 
