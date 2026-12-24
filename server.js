@@ -16,7 +16,7 @@ const HOST_NAME = 'syahirah';
 const HOST_PASSWORD = process.env.HOST_PASSWORD || '';
 const MAX_PLAYERS = 20;
 const TEAM_SIZE = 4;
-const STAGES = 5;
+const STAGES = 6;
 const COUNTDOWN_MS = 10_000;
 const DURATIONS = [3, 5, 10, 15];
 const FAST_MS = 60_000;
@@ -35,6 +35,7 @@ const TEAMS = [
 const ROOM = { minX: -7.3, maxX: 7.3, minZ: -13.3, maxZ: 13.3, doorHalf: 1.1, wallHalf: 0.5 };
 const CLUE_POS = [[6, -12], [-6.4, -1.8], [5.8, -7.8], [-2.5, -12.4]];
 const SPAWNS = [[-1.5, 10.5], [1.5, 10.5], [-1.5, 12.3], [1.5, 12.3]];
+const KEY_SPOTS = [[-6.8, -13], [6.8, -5.8], [-3.2, -2.8], [2.2, -6], [-6.8, 9], [6.6, 3.5], [-2.4, 12.9]];
 
 // ======================= PUZZLE BANKS =======================
 const NUMBER_BANK = [
@@ -93,7 +94,8 @@ function genRound() {
     number: pick(NUMBER_BANK),
     logic: pick(LOGIC_BANK),
     memory: Array.from({ length: 6 }, () => crypto.randomInt(SYMBOLS.length)),
-    code: digits.join(''),
+        code: digits.join(''),
+    keySpot: crypto.randomInt(KEY_SPOTS.length),
     codeClues,
     word,
     finalClues: [...word].map((ch, i) =>
@@ -219,7 +221,7 @@ function initRound() {
     stage: 0, score: 0, stageStart: 0,
     hints: Array(STAGES).fill(false),
     wrong: 0, escaped: false, escapeMs: null,
-    clues: new Set(), lastSubmit: 0,
+        clues: new Set(), lastSubmit: 0, searched: new Set(),
   }));
   TEAMS.forEach((t) => {
     teamPlayers(t.id).forEach((p, i) => {
@@ -234,7 +236,8 @@ function statusText(id) {
   if (!ts) return teamCount(id) ? 'Waiting in lobby' : 'Empty';
   if (!ts.active) return 'No players';
   if (ts.escaped) return `Escaped in ${fmtMs(ts.escapeMs)}`;
-  if (ts.stage === STAGES - 1) return 'Final Challenge';
+    if (ts.stage === STAGES - 1) return 'Searching for Hidden Key';
+  if (ts.stage === STAGES - 2) return 'Final Challenge';
   return `Solving Puzzle ${ts.stage + 1}`;
 }
 
@@ -297,7 +300,11 @@ function hintText(stage) {
     case 1: return `The sequence starts with ${SYMBOLS[r.memory[0]]} ${SYMBOLS[r.memory[1]]}.`;
     case 2: return r.logic.hint;
     case 3: return 'Search the glowing crystals in the back half of the room. Each one holds one digit.';
-    case 4: return 'Convert positions to letters: A=1, B=2 … Z=26. Share your clue in team chat!';
+        case 4: return 'Convert positions to letters: A=1, B=2 … Z=26. Share your clue in team chat!';
+    case 5: {
+      const [x, z] = KEY_SPOTS[r.keySpot];
+      return `The key is in the ${z < 0 ? 'BACK' : 'FRONT'} room, on the ${x < 0 ? 'LEFT' : 'RIGHT'} side.`;
+    }
     default: return null;
   }
 }
@@ -314,7 +321,8 @@ function teamView(teamId, playerId) {
     if (st === 1) puzzle = { type: 'memory', title: 'MEMORY WALL', seq: r.memory, symbols: SYMBOLS };
     if (st === 2) puzzle = { type: 'logic', title: 'LOGIC TERMINAL', q: r.logic.q, options: r.logic.options };
     if (st === 3) puzzle = { type: 'code', title: 'SECRET CODE', clueCount: 4 };
-    if (st === 4) puzzle = { type: 'final', title: 'FINAL TEAM PUZZLE' };
+        if (st === 4) puzzle = { type: 'final', title: 'FINAL TEAM PUZZLE' };
+    if (st === 5) puzzle = { type: 'key', title: 'HIDDEN KEY', spots: KEY_SPOTS.length };
   }
   const mates = teamPlayers(teamId).filter((p) => p.connected);
   let finalClues = [];
@@ -337,7 +345,9 @@ function teamView(teamId, playerId) {
     puzzle,
     hint: !ts.escaped && ts.hints[st] ? hintText(st) : null,
     clues: [...ts.clues].sort().map((i) => ({ i, text: r.codeClues[i] })),
-    finalClues,
+        finalClues,
+    searched: [...ts.searched].sort((a, b) => a - b),
+    keySpot: (playerId === null || ts.escaped) ? r.keySpot : null,
     teamSize: mates.length,
     chat: session.chats[teamId].slice(-30),
   };
@@ -388,6 +398,43 @@ function checkAnswer(stage, a) {
     case 4: return norm(a) === r.word;
     default: return false;
   }
+}
+
+// Awards points for the current stage, advances the team, handles escape.
+function completeStage(p, ts) {
+  const el = gameElapsed();
+  let gained = SCORE.correct;
+  const bonuses = [];
+  if (el - ts.stageStart <= FAST_MS) { gained += SCORE.fast; bonuses.push('Fast +50'); }
+  if (!ts.hints[ts.stage]) { gained += SCORE.noHint; bonuses.push('No hint +25'); }
+  const solvedStage = ts.stage;
+  ts.score += gained;
+  ts.stage++;
+  ts.stageStart = el;
+
+  let escaped = false, first = false;
+  if (ts.stage >= STAGES) {
+    ts.escaped = true;
+    ts.escapeMs = el;
+    escaped = true;
+    if (session.firstEscapeTeam === null) {
+      session.firstEscapeTeam = p.team;
+      ts.score += SCORE.firstEscape;
+      gained += SCORE.firstEscape;
+      bonuses.push('First escape +200');
+      first = true;
+    }
+    console.log(`🏆 Team ${TEAMS[p.team].name} escaped in ${fmtMs(el)}`);
+  }
+
+  emitToTeam(p.team, 'teamEvent', { type: 'solved', by: p.name, stage: solvedStage, gained, bonuses });
+  if (escaped) {
+    io.to(session.code).emit('teamEscaped', { team: p.team, first, ms: el, rank: rankings().indexOf(p.team) + 1 });
+  }
+  broadcast();
+  emitTeam(p.team);
+  if (session.teamState.filter((t) => t.active).every((t) => t.escaped)) endGame('allEscaped');
+  return { gained, bonuses };
 }
 
 // ======================= GAME LOOPS =======================
@@ -644,39 +691,8 @@ io.on('connection', (socket) => {
       return;
     }
 
-    const el = gameElapsed();
-    let gained = SCORE.correct;
-    const bonuses = [];
-    if (el - ts.stageStart <= FAST_MS) { gained += SCORE.fast; bonuses.push('Fast +50'); }
-    if (!ts.hints[ts.stage]) { gained += SCORE.noHint; bonuses.push('No hint +25'); }
-    const solvedStage = ts.stage;
-    ts.score += gained;
-    ts.stage++;
-    ts.stageStart = el;
-
-    let escaped = false, first = false;
-    if (ts.stage >= STAGES) {
-      ts.escaped = true;
-      ts.escapeMs = el;
-      escaped = true;
-      if (session.firstEscapeTeam === null) {
-        session.firstEscapeTeam = p.team;
-        ts.score += SCORE.firstEscape;
-        gained += SCORE.firstEscape;
-        bonuses.push('First escape +200');
-        first = true;
-      }
-      console.log(`🏆 Team ${TEAMS[p.team].name} escaped in ${fmtMs(el)}`);
-    }
-
-    emitToTeam(p.team, 'teamEvent', { type: 'solved', by: p.name, stage: solvedStage, gained, bonuses });
-    ack({ ok: true, correct: true, gained, bonuses });
-    if (escaped) {
-      io.to(session.code).emit('teamEscaped', { team: p.team, first, ms: el, rank: rankings().indexOf(p.team) + 1 });
-    }
-    broadcast();
-    emitTeam(p.team);
-    if (session.teamState.filter((t) => t.active).every((t) => t.escaped)) endGame('allEscaped');
+    const result = completeStage(p, ts);
+    ack({ ok: true, correct: true, ...result });
   });
 
   on('puzzle:hint', (d, ack) => {
@@ -702,6 +718,32 @@ io.on('connection', (socket) => {
     ts.clues.add(i);
     ack({ ok: true, text: session.round.codeClues[i], isNew });
     if (isNew) emitTeam(p.team);
+  });
+
+    // ---------- HIDDEN KEY SEARCH (server-authoritative) ----------
+  on('key:search', (d, ack) => {
+    const ctx = playCtx(ack); if (!ctx) return;
+    const { p, ts } = ctx;
+    if (session.phase !== 'playing') return ack({ ok: false, error: 'You can only search during play.' });
+    if (ts.escaped) return ack({ ok: false, error: 'Your team has already escaped!' });
+    if (ts.stage < STAGES - 1) return ack({ ok: false, error: '🔒 The crates are sealed. Solve all 5 puzzles first!' });
+    const i = Number(d.i);
+    if (!Number.isInteger(i) || i < 0 || i >= KEY_SPOTS.length) return ack({ ok: false, error: 'Nothing here.' });
+    const [kx, kz] = KEY_SPOTS[i];
+    if (Math.hypot(p.pos.x - kx, p.pos.z - kz) > 3.2) return ack({ ok: false, error: 'Move closer to search this crate.' });
+    const now = Date.now();
+    if (now - ts.lastSubmit < 500) return ack({ ok: false, error: 'Searching… wait a moment.' });
+    ts.lastSubmit = now;
+
+    ts.searched.add(i);
+    if (i !== session.round.keySpot) {
+      emitToTeam(p.team, 'teamEvent', { type: 'searched', by: p.name, i });
+      ack({ ok: true, found: false });
+      emitTeam(p.team);
+      return;
+    }
+    ack({ ok: true, found: true });
+    completeStage(p, ts);
   });
 
   // ---------- TEAM CHAT ----------
