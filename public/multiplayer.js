@@ -20,13 +20,14 @@
   let cdEndLocal = 0, timerEndLocal = 0, lastCd = -1;
   let resultsDismissed = false, celebratedEnd = false;
 
-  const STAGE_NAMES = ['Number Lock', 'Memory Wall', 'Logic Terminal', 'Secret Code', 'Final Team Puzzle'];
+    const STAGE_NAMES = ['Number Lock', 'Memory Wall', 'Logic Terminal', 'Secret Code', 'Final Team Puzzle', 'Hidden Key'];
   const OBJECTIVES = [
     'Find the glowing NUMBER LOCK terminal in this room and press E.',
     'The door is open! Find the MEMORY WALL terminal in the back room.',
     'Find the LOGIC TERMINAL and answer the question.',
     'Search the 4 glowing crystals for clues, then use the SECRET CODE terminal.',
-    'FINAL PUZZLE: share your clues in Team Chat, then unlock the EXIT CONSOLE.',
+     'FINAL PUZZLE: share your clues in Team Chat, then unlock the EXIT CONSOLE.',
+    '🗝️ HIDDEN KEY: search the 7 glowing crates (press E). Split up to find it fast!',
   ];
 
   // ---------------- helpers ----------------
@@ -220,7 +221,10 @@
     if (e.type === 'solved') {
       toast(`✅ ${e.by} solved ${STAGE_NAMES[e.stage]}! +${e.gained}${e.bonuses.length ? ' (' + e.bonuses.join(', ') + ')' : ''}`, 'ok');
       sfx('ok');
-      if (e.stage === 0) toast('🚪 The door is open! Head to the back room.', 'ok');
+            if (e.stage === 0) toast('🚪 The door is open! Head to the back room.', 'ok');
+      if (e.stage === 4) toast('🗝️ The exit needs a KEY! Search the glowing crates!', 'ok');
+        } else if (e.type === 'searched') {
+      toast(`🔍 ${e.by} searched crate ${e.i + 1}: empty`);
     } else if (e.type === 'wrong') {
       toast(`❌ ${e.by} entered a wrong answer (-10)`, 'error');
       sfx('bad');
@@ -471,7 +475,7 @@
   // ---------------- PLAYER GAME HUD ----------------
   function renderDots(box, stage, escaped) {
     box.innerHTML = '';
-    for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 6; i++) {
       box.append(el('i', escaped || i < stage ? 'done' : i === stage ? 'active' : ''));
     }
   }
@@ -504,6 +508,14 @@
       tv.finalClues.forEach((c) => box.append(el('div', 'note final', c.text)));
       if (!isHost) box.append(el('div', 'muted', 'Your teammates hold the other clues. Share them in Team Chat!'));
     }
+        if (tv.stage === 5 && !tv.escaped) {
+      const sr = tv.searched || [];
+      box.append(el('h5', null, `🗝️ CRATES SEARCHED (${sr.length}/7)`));
+      box.append(el('div', 'muted', sr.length
+        ? 'Empty: crate ' + sr.map((i) => i + 1).join(', ')
+        : 'Search the glowing crates around the room.'));
+      if (isHost && tv.keySpot != null) box.append(el('div', 'note final', `👑 Key is in crate ${tv.keySpot + 1}`));
+    }
     if (tv.hint) { box.append(el('h5', null, '💡 HINT')); box.append(el('div', 'note', tv.hint)); }
   }
 
@@ -520,7 +532,7 @@
     renderDots($('#g-dots'), tv.stage, tv.escaped);
     $('#g-obj').textContent = tv.escaped
       ? `🎉 ESCAPED in ${fmtE(tv.escapeMs)}! Watch the leaderboard.`
-      : s.phase === 'countdown' ? 'Get ready… look around your room!' : `Puzzle ${tv.stage + 1}/5: ${OBJECTIVES[tv.stage]}`;
+      : s.phase === 'countdown' ? 'Get ready… look around your room!' : `Puzzle ${tv.stage + 1}/6: ${OBJECTIVES[tv.stage]}`
     renderNotes($('#g-notes'), tv, false);
     renderChat($('#g-chat'), tv.chat);
   }
@@ -563,7 +575,7 @@
       box.append(el('div', 'note', p.q));
       p.options.forEach((o, i) => box.append(el('div', 'muted', `${'ABCD'[i]}) ${o}`)));
     }
-    if (p.type === 'code' || p.type === 'final') renderNotes(box, d, true);
+        if (p.type === 'code' || p.type === 'final' || p.type === 'key') renderNotes(box, d, true);
     else if (d.hint) box.append(el('div', 'note', '💡 Hint used: ' + d.hint));
   }
 
@@ -700,7 +712,7 @@
     const tv = BL.team, p = tv && tv.puzzle;
     if (!p) return;
     const st = tv.stage;
-    const body = openModal(`🧩 PUZZLE ${st + 1}/5 · ${p.title}`, 'puzzle', st);
+        const body = openModal(`🧩 PUZZLE ${st + 1}/6 · ${p.title}`, 'puzzle', st);
     const submit = (answer) => {
       socket.emit('puzzle:submit', { stage: st, answer }, (res) => {
         if (!res.ok) return msg(res.error, 'err');
@@ -729,7 +741,12 @@
     } else if (p.type === 'final') {
       body.append(el('p', 'muted', 'Each teammate sees different clues. Combine ALL clues in Team Chat to spell the 4-letter password.'));
       live = el('div', 'notes');
-      body.append(live, answerForm('4-letter word', submit));
+           body.append(live, answerForm('4-letter word', submit));
+    } else if (p.type === 'key') {
+      body.append(el('p', 'question', '🔒 The exit is locked with a physical key!'),
+        el('p', 'muted', 'The key is hidden in ONE of the 7 glowing crates around the room. Walk to each crate and press E to search. Split up to find it faster!'));
+      live = el('div', 'notes');
+      body.append(live);
     }
     modal.refresh = () => {
       const t = BL.team;
@@ -758,8 +775,17 @@
       });
       return;
     }
+        if (o.kind === 'crate') {
+      socket.emit('key:search', { i: o.i }, (res) => {
+        if (!res.ok) return toast(res.error, 'error');
+        if (res.found) toast('🗝️ YOU FOUND THE HIDDEN KEY! The exit is opening!', 'ok');
+        else { toast(`📦 Crate ${o.i + 1} is empty. Keep searching!`); sfx('bad'); }
+      });
+      return;
+    }
     if (tv.escaped) return toast('Your team has already escaped! 🎉', 'ok');
-    if (o.stage < tv.stage) return toast('✅ This puzzle is already solved.', 'ok');
+    const keyStageAtExit = tv.stage === 5 && o.stage === 4;
+    if (o.stage < tv.stage && !keyStageAtExit) return toast('✅ This puzzle is already solved.', 'ok');
     if (o.stage > tv.stage) return toast('🔒 Locked. Solve the earlier puzzles first.', 'error');
     openPuzzle();
   };
