@@ -16,6 +16,7 @@
   <div id="conn" class="conn hidden">⚠ Connection lost. Reconnecting…</div>
   <div id="toasts"></div>
   <div id="confetti"></div>
+  <div id="escape-banner" class="escape-banner hidden"></div>
 
   <!-- ============ JOIN ============ -->
   <section id="screen-join" class="screen active">
@@ -104,51 +105,4 @@
         <ul id="h-warnings" class="warnings"></ul>
       </aside>
       <section class="host-right">
-        <div id="h-lobby-view">
-          <h3 class="section-title">TEAMS <small>(move players before the game starts)</small></h3>
-          <div id="h-teams" class="teams"></div>
-        </div>
-        <div id="h-live-view" class="hidden">
-          <h3 class="section-title">LIVE ROOMS</h3>
-          <div id="h-rooms" class="rooms"></div>
-          <h3 class="section-title" style="margin-top:18px">🏆 LIVE LEADERBOARD</h3>
-          <div id="h-board" class="glass board"></div>
-        </div>
-      </section>
-    </main>
-  </section>
-
-  <!-- ============ PLAYER GAME HUD (3D room renders behind) ============ -->
-  <section id="screen-game" class="screen passthrough">
-    <header class="hud hud-top glass">
-      <div><div class="brand" id="g-team">TEAM</div><div class="muted" id="g-room">ROOM</div></div>
-      <div class="big-timer hud-timer" id="g-timer">10:00</div>
-      <div class="hud-score"><div class="muted">SCORE</div><b id="g-score">0</b></div>
-    </header>
-    <div class="hud hud-obj glass">
-      <div class="dots" id="g-dots"></div>
-      <div id="g-obj">…</div>
-    </div>
-    <div class="hud hud-side glass" id="g-side">
-      <div class="tabs">
-        <button class="tab active" data-tab="chat">💬 Team Chat</button>
-        <button class="tab" data-tab="notes">📜 Clues</button>
-      </div>
-      <div id="tab-chat" class="tabpane">
-        <div id="g-chat" class="chat"></div>
-        <form id="chat-form"><input id="chat-input" maxlength="200" placeholder="Message your team… (Enter)" autocomplete="off" /></form>
-      </div>
-      <div id="tab-notes" class="tabpane hidden"><div id="g-notes" class="notes"></div></div>
-    </div>
-    <div id="prompt" class="prompt hidden"></div>
-    <div class="help muted">WASD move • Drag mouse to look • Scroll zoom • E interact • Enter chat • ESC menu</div>
-    <div id="touch" class="touch hidden">
-      <div id="joy" class="hud joy"><div id="joy-knob" class="knob"></div></div>
-      <div class="tbtns">
-        <button id="btn-chat" class="hud tbtn small">💬</button>
-        <button id="btn-e" class="hud tbtn">E</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============ HOST SPECTATOR VIEW ============ -->
+        <div id="h-lob
